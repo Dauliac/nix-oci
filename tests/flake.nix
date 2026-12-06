@@ -128,13 +128,9 @@
           # `--max-jobs` bounds concurrency naturally. The aggregate
           # derivation still exists as `test.oci._bddAppsCheck` if
           # anyone actually wants the monolithic shape.
-          checks =
-            lib.optionalAttrs (config.test.oci._bddVmCheck != null) {
-              bdd-vm = config.test.oci._bddVmCheck;
-            }
-            // lib.mapAttrs' (name: drv: lib.nameValuePair "bdd-app-${name}" drv) (
-              config.test.oci._bddAppsChecks or { }
-            );
+          checks = lib.mapAttrs' (name: drv: lib.nameValuePair "bdd-app-${name}" drv) (
+            config.test.oci._bddAppsChecks or { }
+          );
         };
     };
 }

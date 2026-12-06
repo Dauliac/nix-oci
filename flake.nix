@@ -123,13 +123,15 @@
                 #     via `--max-jobs`; wall clock is `boot + max(per-container-load)`
                 #     instead of the old aggregate's `boot + sum(per-container-load)`
                 #     (which serialized ~44 apps at ~15 min each on cold storage).
-                # The old aggregates `bdd-vm` and `bdd-apps` are
-                # intentionally omitted from root checks; they still
-                # exist as `test.oci._bddVmCheck` and
-                # `test.oci._bddAppsCheck` for anyone who wants the
-                # single-VM shape, but running them via `nix flake
-                # check` is never the right call because Nix cannot
-                # parallelize inside a single derivation.
+                # The old `bdd-vm` aggregate is gone: nothing built it,
+                # and it had drifted from the live path in two ways
+                # (read the global `_vmBackend` so `requiresBackend` was
+                # ignored, and waited on docker-registry unconditionally
+                # where the shard path gates it), so it would have
+                # failed for anyone who tried. `test.oci._bddAppsCheck`
+                # still exists for the single-VM apps shape, but running
+                # it via `nix flake check` is never the right call
+                # because Nix cannot parallelize inside one derivation.
                 checks =
                   lib.mapAttrs' (name: drv: lib.nameValuePair "bdd-vm-${name}" drv) (
                     config.test.oci._bddVmChecks or { }

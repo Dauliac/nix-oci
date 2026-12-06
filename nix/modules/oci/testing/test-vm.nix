@@ -61,8 +61,8 @@ let
   # (zTOC generation is a push-time skopeo transform) and
   # compressionApplied (compression is only ever applied via skopeo's
   # --dest-compress-format flag at push time, see load-services.nix).
-  # Used by aggNeedsRegistry/shardNeedsRegistry below to flip
-  # oci.registry.enable on for any shard containing such a spec.
+  # Used by shardNeedsRegistry below to flip oci.registry.enable on
+  # for any shard containing such a spec.
   specNeedsRegistry =
     s:
     (s.assertions.sociZtocPresent or null) != null || (s.assertions.compressionApplied or null) != null;
@@ -71,29 +71,7 @@ in
   # Internal options
   options.perSystem = flake-parts-lib.mkPerSystemOption (
     { config, ... }:
-    let
-      vmSpecs = extractVmSpecs (config.test.oci.perContainer or { });
-    in
     {
-      options.test.oci._vmContainers = lib.mkOption {
-        type = lib.types.attrsOf lib.types.raw;
-        internal = true;
-        readOnly = true;
-        default = lib.mapAttrs (_: spec: spec.container) vmSpecs;
-      };
-
-      options.test.oci._vmAssertions = lib.mkOption {
-        type = lib.types.attrsOf lib.types.raw;
-        internal = true;
-        readOnly = true;
-        default = lib.mapAttrs (_: spec: {
-          inherit (spec) assertions;
-          given = spec.given or "";
-          "when" = spec."when" or "";
-          "then" = spec."then" or "";
-        }) vmSpecs;
-      };
-
       options.test.oci._vmBackend = lib.mkOption {
         type = lib.types.enum [
           "podman"
@@ -104,23 +82,6 @@ in
         description = "Container backend for the test VM.";
       };
 
-      options.test.oci._vmSociEnabled = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        internal = true;
-        description = "Whether SOCI snapshotter verification is enabled in the test VM.";
-      };
-
-      options.test.oci._bddVmCheck = lib.mkOption {
-        type = lib.types.nullOr lib.types.package;
-        default = null;
-        internal = true;
-        description = ''
-          Aggregate BDD VM test derivation running every runtime/deploy
-          spec in a single VM. Kept as a compatibility alias; the
-          parallelizable variant lives in `_bddVmChecks`.
-        '';
-      };
       options.test.oci._bddVmChecks = lib.mkOption {
         type = lib.types.attrsOf lib.types.package;
         default = { };
@@ -296,24 +257,6 @@ in
       allVolumeHostPaths = lib.unique (
         lib.concatMap volumeHostPathsForSpec (lib.attrValues loadableSpecs)
       );
-
-      # apparmor.service wiring for the aggregate VM (see usesApparmor in
-      # mkBddVmFor for the per-shard equivalent and rationale).
-      aggBackend = config.test.oci._vmBackend;
-      aggContainerServicePrefix = if aggBackend == "docker" then "docker-" else "podman-";
-      # See shardNeedsRegistry in mkBddVmFor for the full rationale.
-      aggNeedsRegistry = lib.any specNeedsRegistry (lib.attrValues loadableSpecs);
-      aggUsesApparmor =
-        s: (s.container.hardening.enable or false) && (s.container.hardening.apparmor.enable or false);
-      allApparmorNames = lib.attrNames (lib.filterAttrs (_: aggUsesApparmor) loadableSpecs);
-      allStateDirNames = lib.attrNames (lib.filterAttrs (_: hasStateDirs) loadableSpecs);
-      allStateRequires = lib.mapAttrs' (
-        name: _:
-        lib.nameValuePair "${aggContainerServicePrefix}${name}" {
-          after = [ "apparmor.service" ];
-          requires = [ "apparmor.service" ];
-        }
-      ) (lib.filterAttrs (_: aggUsesApparmor) loadableSpecs);
 
       # Flake-only container attributes that do NOT exist on the deploy-side
       # (nixos) `oci.containers.<name>` submodule. Per the 3-tier option
@@ -644,8 +587,7 @@ in
           null;
 
       # Shard-level VM builder. Called once per group to produce the
-      # matrix entry, and once with all specs to produce the backward-
-      # compat aggregate `_bddVmCheck`.
+      # matrix entry.
       mkBddVmFor =
         {
           shardName,
@@ -967,212 +909,6 @@ in
             includeRegistryTest = shardName == registryHostGroup;
           }
         ) loadableSpecsByGroup
-      );
-
-      # Aggregate: every spec in one VM. Kept for backward compat;
-      # consumers should prefer `_bddVmChecks` to parallelise.
-      test.oci._bddVmCheck = lib.mkIf (canBuildTest && hasAnyContainers) (
-        testHelpers.mkVMTest {
-          name = "nix-oci-bdd-vm";
-
-          # Ensure all flake example images build before the VM runs.
-          # They are NOT loaded into the VM — just build-validated.
-          passthru.flakeOCIs = flakeOCIs;
-
-          nodes.machine =
-            { pkgs, ... }:
-            {
-              imports = [
-                nixosModule
-                # Shared VM sizing + boot-speed defaults. Historically
-                # only the per-container `_app-vm` tests inherited
-                # these; without them, this aggregate VM fell back to
-                # the NixOS test default disk (~1 GiB) and ran out of
-                # space while loading the ~44 OCI images into
-                # containers-storage, aborting with
-                # `writing blob: ... no space left on device`.
-                # The defaults set `diskSize = 32768` (32 GiB), which
-                # the per-container VMs explicitly downsize via
-                # `_app-vm`.
-                ./_vm-defaults
-              ]
-              ++ lib.optional (nixosTestModule != null) nixosTestModule
-              # See the equivalent nested module in mkBddVmFor for why this
-              # is a nested `{ config, ... }` import rather than a plain
-              # attribute on this node: mkVMTest pre-calls this outer node
-              # function with only `{ pkgs, lib }`, so `config` (the node's
-              # own final evaluated config) is only reachable one level
-              # deeper, via NixOS's real module evaluator.
-              ++ lib.optional (allApparmorNames != [ ]) (
-                { config, ... }:
-                {
-                  security.apparmor = {
-                    enable = true;
-                    policies = lib.listToAttrs (
-                      lib.map (
-                        name:
-                        lib.nameValuePair "nix-oci-${name}" {
-                          path =
-                            config.oci.containers.${name}.nixosConfig.eval.oci.container._output.hardening.apparmorProfile;
-                        }
-                      ) allApparmorNames
-                    );
-                  };
-                  # See the matching shim in mkBddVmFor for why this exists:
-                  # docker's (unlike podman's) AppArmor detection is real but
-                  # hardcodes a check for /sbin/apparmor_parser, an FHS path
-                  # NixOS does not populate by default.
-                  systemd.tmpfiles.rules = [
-                    "d /sbin 0755 root root -"
-                    "L+ /sbin/apparmor_parser - - - - ${pkgs.apparmor-parser}/bin/apparmor_parser"
-                  ];
-                }
-              )
-              # Owner-aware tmpfiles rules for stateDirectories host paths
-              # (see stateDirTmpfilesRulesFor above and the per-shard
-              # equivalent in mkBddVmFor for the full rationale).
-              ++ lib.optional (allStateDirNames != [ ]) (
-                { config, ... }:
-                {
-                  systemd.tmpfiles.rules = stateDirTmpfilesRulesFor config allStateDirNames;
-                }
-              )
-              # See the matching shard-level block in mkBddVmFor.
-              ++ lib.optional (bddContainerNames != [ ]) (
-                { config, ... }:
-                {
-                  environment.etc."nix-oci-test-hardening.json".text = probeHardeningJsonFor config bddContainerNames;
-                }
-              );
-
-              # When `_vmBackend = "docker"`, we still get podman from the
-              # test module's `_podman-config.nix` (which we cannot remove
-              # without churn in shared test infra); we additionally
-              # enable dockerd so the deploy suite can be exercised
-              # against docker via the same VM. The pytest driver picks
-              # the right socket via `DOCKER_HOST` in the testScript.
-              virtualisation.docker.enable = lib.mkIf (aggBackend == "docker") true;
-
-              # See shardNeedsRegistry's memorySize override in mkBddVmFor.
-              virtualisation.memorySize = lib.mkIf aggNeedsRegistry (lib.mkForce 8192);
-
-              systemd.tmpfiles.rules = lib.map (p: "d ${p} 0755 root root -") allVolumeHostPaths;
-
-              # BDD containers go through the deploy module
-              oci = {
-                enable = true;
-                backend = aggBackend;
-                registry.enable = lib.mkIf aggNeedsRegistry true;
-                perContainer = [
-                  (
-                    { lib, ... }:
-                    {
-                      config.layerStrategy = lib.mkDefault "fine-grained";
-                      config.optimizeLayers = lib.mkDefault true;
-                    }
-                  )
-                ];
-                containers = bddContainers;
-              };
-
-              # Single registry push test: push one small image to validate
-              # the skopeo nix: -> registry -> podman pull pipeline.
-              systemd.services =
-                allStateRequires
-                // lib.optionalAttrs (registryTestOCI != null) {
-                  "flake-oci-load-${registryTestName}" = {
-                    description = "Push ${registryTestName} to local registry (pipeline test)";
-                    wantedBy = [ "multi-user.target" ];
-                    after = [ "docker-registry.service" ];
-                    requires = [ "docker-registry.service" ];
-                    serviceConfig = {
-                      Type = "oneshot";
-                      RemainAfterExit = true;
-                    };
-                    path = [
-                      skopeoNix2container
-                      pkgs.podman
-                    ];
-                    script = ''
-                      set -euo pipefail
-                      for _i in $(seq 1 60); do
-                        if ${pkgs.curl}/bin/curl -sf http://localhost:5000/v2/ >/dev/null 2>&1; then
-                          break
-                        fi
-                        sleep 0.5
-                      done
-                      echo "Pushing ${registryTestName} to local registry ..."
-                      skopeo --insecure-policy copy \
-                        --dest-tls-verify=false \
-                        nix:${registryTestOCI} \
-                        docker://localhost:5000/${registryLowerName}:latest
-                      echo "Pulling from registry ..."
-                      podman pull --tls-verify=false \
-                        localhost:5000/${registryLowerName}:latest
-                      echo "Successfully loaded ${registryTestName}"
-                    '';
-                  };
-                };
-
-              environment.systemPackages = [
-                (pkgs.python3.withPackages (
-                  ps: with ps; [
-                    docker
-                    pytest
-                    requests
-                  ]
-                ))
-                # `nft` for assertions.runtime scripts that inspect the
-                # firewall ruleset directly (e.g. the wiring-ports test).
-                # Not pulled in automatically just by having a firewall
-                # enabled: nixpkgs' firewall module drives nft via its
-                # own full store paths internally, it doesn't put the
-                # binary on the general system PATH.
-                pkgs.nftables
-              ];
-            };
-
-          testScript =
-            let
-              backend = config.test.oci._vmBackend or "podman";
-              socketUnit = if backend == "docker" then "docker.socket" else "podman.socket";
-              containerServicePrefix = if backend == "docker" then "docker-" else "podman-";
-              dockerHost =
-                if backend == "docker" then "unix:///var/run/docker.sock" else "unix:///run/podman/podman.sock";
-            in
-            ''
-              machine.wait_for_unit("multi-user.target")
-              machine.wait_for_unit("${socketUnit}")
-              machine.wait_for_unit("docker-registry.service")
-
-              # Wait for BDD container images to be loaded
-              ${lib.concatMapStringsSep "\n" (
-                name: ''machine.wait_for_unit("oci-load-${name}.service")''
-              ) bddContainerNames}
-
-              # Wait for BDD runtime/deploy container services
-              ${lib.concatMapStringsSep "\n"
-                (name: ''machine.wait_for_unit("${containerServicePrefix}${name}.service")'')
-                (
-                  lib.filter (name: bddContainers.${name}.autoStart or false) (
-                    lib.attrNames (runtimeSpecs // deploySpecs)
-                  )
-                )
-              }
-
-              # Wait for the single registry push test
-              ${lib.optionalString (registryTestOCI != null) ''
-                machine.wait_for_unit("flake-oci-load-${registryTestName}.service")
-              ''}
-
-              # Run all pytest assertions
-              machine.copy_from_host("${testSuiteFile}", "/tmp/test_bdd_vm.py")
-              machine.succeed(
-                  "cd /tmp && DOCKER_HOST=${dockerHost} "
-                  "pytest test_bdd_vm.py -v --tb=short 2>&1"
-              )
-            '';
-        }
       );
     };
 }
