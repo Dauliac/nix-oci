@@ -31,14 +31,38 @@ nix-oci lets you **build**, **deploy** and **run** containers entirely from Nix,
 
 ## Why nix-oci
 
-nix-oci owns the full container lifecycle from a single declarative config: **declare, build, test, secure, publish, run**. Each stage is a Nix derivation: reproducible, cacheable, and identical on a laptop and in CI.
+nix-oci owns the full container lifecycle from a single declarative config: **declare, build, test, secure, publish, run**. Each stage is a Nix derivation: reproducible, cacheable, and identical on a laptop and in CI. What that buys you depends on where you sit.
+
+### For developers
 
 - **Local first, shift left.** `nix build` and `nix flake check` run the same image builds, CVE scans, and structure tests on your machine that CI runs later. Problems surface before the push, not after.
-- **One dependency tree to audit.** Pin one nixpkgs revision and every image in the company inherits it. When the next CVE wave hits, you audit and patch one input instead of chasing a different base image and package manager in every Dockerfile.
+- **Flavors without friction.** A minimal production image, a debug image with a shell, a CI variant with test tooling: each is a small module override of the same container, not another Dockerfile to maintain.
+
+Start with the [getting started guide](https://dauliac.github.io/nix-oci/getting-started.html).
+
+### For platform engineers
+
 - **One build cache for everyone.** Images that share a nixpkgs revision share store paths and registry layers. CI builds each dependency once for the whole organization, and pushes move only the layers that changed.
-- **Flavors without friction.** A minimal production image, a debug image with a shell, a CI variant with test tooling: each is a small module override of the same container, not another Dockerfile to maintain. Variants stop being too expensive to define.
-- **Compliance built in.** OCI standard labels, build metadata, hardening posture, and Kubernetes PSS hints are stamped on every image automatically. Signing (Cosign), SBOMs (Syft), and CVE scanning (Trivy, Grype, Vulnix) are one option away, so the tagging and provenance that company policy demands come from the build, not from a wiki page.
 - **Standard tools, open pipeline.** The output is a plain OCI image, the toolchain is the community standard (Trivy, Grype, Syft, Cosign, Dockle, Container Structure Tests, dgoss, dive), and every library function (`lib.oci.*`) is overridable, so you can extend any stage without forking.
+
+See the [architecture pages](https://dauliac.github.io/nix-oci/architecture/index.html).
+
+### For security engineers
+
+- **One dependency tree to audit.** Pin one nixpkgs revision and every image in the company inherits it. When the next CVE wave hits, you audit and patch one input instead of chasing a different base image and package manager in every Dockerfile.
+- **Hardening is one line.** Seccomp with argument-level syscall filtering, AppArmor, capability dropping, and read-only rootfs ship with the module. CVE scanning (Trivy, Grype, Vulnix) and build-time coherence assertions run as part of the build.
+
+See the [security pages](https://dauliac.github.io/nix-oci/security/index.html).
+
+### For engineering managers
+
+- **One container toolchain, not one per team.** Shared layers cut CI minutes and registry traffic, and a new service is a few lines of config instead of a new Dockerfile lineage to own.
+- **Variants stop being a negotiation.** Debug, CI, and production images come from the same config, so teams stop shipping one bloated image because alternatives were too expensive to define.
+
+### For legal and compliance
+
+- **Provenance from the build, not from a wiki page.** OCI standard labels, build metadata, hardening posture, and Kubernetes PSS hints are stamped on every image automatically, and Cosign signing is built in.
+- **SBOMs on every image.** Syft generation, CIS compliance checking, and image linting (Dockle) give audits a machine-readable trail.
 
 ## What you write vs. what you get
 
