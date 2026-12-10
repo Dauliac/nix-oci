@@ -1,5 +1,16 @@
 {
   description = "Nix OCI";
+
+  # CI does not need this: cachix-action configures the substituter from
+  # the cache name. This is for local builds and for consumers of the
+  # flake, who otherwise rebuild every nix2container layer themselves.
+  nixConfig = {
+    extra-substituters = [ "https://nix-oci.cachix.org" ];
+    extra-trusted-public-keys = [
+      "nix-oci.cachix.org-1:k3+lyJLil2woQucnLT+H79goR6GIXZ88e5jvhYQZKJU="
+    ];
+  };
+
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
     nix2container = {
