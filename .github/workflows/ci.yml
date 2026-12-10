@@ -41,7 +41,10 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
       - name: Cache Nix store
-        uses: DeterminateSystems/magic-nix-cache-action@main
+        uses: cachix/cachix-action@v17
+        with:
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          name: nix-oci
       - name: Build bdd-app-${{ matrix.container }}
         run: nix build .#checks.x86_64-linux.bdd-app-${{ matrix.container }} --print-build-logs
     strategy:
@@ -112,7 +115,10 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
       - name: Cache Nix store
-        uses: DeterminateSystems/magic-nix-cache-action@main
+        uses: cachix/cachix-action@v17
+        with:
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          name: nix-oci
       - name: Build bdd-vm-${{ matrix.group }}
         run: nix build .#checks.x86_64-linux.bdd-vm-${{ matrix.group }} --print-build-logs
     strategy:
@@ -141,7 +147,10 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
       - name: Cache Nix store
-        uses: DeterminateSystems/magic-nix-cache-action@main
+        uses: cachix/cachix-action@v17
+        with:
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          name: nix-oci
       - name: Run unit tests
         run: |
           set -euo pipefail
@@ -169,7 +178,10 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
       - name: Cache Nix store
-        uses: DeterminateSystems/magic-nix-cache-action@main
+        uses: cachix/cachix-action@v17
+        with:
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          name: nix-oci
       - name: Lint prose (Vale)
         run: nix build .#checks.x86_64-linux.lint-vale --print-build-logs
       - name: Check formatting (treefmt)

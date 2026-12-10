@@ -727,7 +727,11 @@ in
                   }
                   {
                     name = "Cache Nix store";
-                    uses = "DeterminateSystems/magic-nix-cache-action@main";
+                    uses = "cachix/cachix-action@v17";
+                    with_ = {
+                      name = "nix-oci";
+                      authToken = "\${{ secrets.CACHIX_AUTH_TOKEN }}";
+                    };
                   }
                   {
                     name = "Lint prose (Vale)";
@@ -759,7 +763,11 @@ in
                   }
                   {
                     name = "Cache Nix store";
-                    uses = "DeterminateSystems/magic-nix-cache-action@main";
+                    uses = "cachix/cachix-action@v17";
+                    with_ = {
+                      name = "nix-oci";
+                      authToken = "\${{ secrets.CACHIX_AUTH_TOKEN }}";
+                    };
                   }
                   {
                     # Pure-eval nix-lib unit tests exposed under
@@ -874,7 +882,11 @@ in
                   }
                   {
                     name = "Cache Nix store";
-                    uses = "DeterminateSystems/magic-nix-cache-action@main";
+                    uses = "cachix/cachix-action@v17";
+                    with_ = {
+                      name = "nix-oci";
+                      authToken = "\${{ secrets.CACHIX_AUTH_TOKEN }}";
+                    };
                   }
                   {
                     name = "Build bdd-vm-\${{ matrix.group }}";
@@ -939,7 +951,11 @@ in
                   }
                   {
                     name = "Cache Nix store";
-                    uses = "DeterminateSystems/magic-nix-cache-action@main";
+                    uses = "cachix/cachix-action@v17";
+                    with_ = {
+                      name = "nix-oci";
+                      authToken = "\${{ secrets.CACHIX_AUTH_TOKEN }}";
+                    };
                   }
                   {
                     name = "Build bdd-app-\${{ matrix.container }}";
@@ -1103,7 +1119,11 @@ in
                 }
                 {
                   name = "Cache Nix store";
-                  uses = "DeterminateSystems/magic-nix-cache-action@main";
+                  uses = "cachix/cachix-action@v17";
+                  with_ = {
+                    name = "nix-oci";
+                    authToken = "\${{ secrets.CACHIX_AUTH_TOKEN }}";
+                  };
                 }
                 {
                   name = "Lint prose (Vale)";
@@ -1146,7 +1166,11 @@ in
                 }
                 {
                   name = "Cache Nix store";
-                  uses = "DeterminateSystems/magic-nix-cache-action@main";
+                  uses = "cachix/cachix-action@v17";
+                  with_ = {
+                    name = "nix-oci";
+                    authToken = "\${{ secrets.CACHIX_AUTH_TOKEN }}";
+                  };
                 }
                 {
                   # Gate: block Pages deploy on Vale prose errors so red
