@@ -29,6 +29,17 @@ nix-oci lets you **build**, **deploy** and **run** containers entirely from Nix,
 
 📚 **Docs:** <https://dauliac.github.io/nix-oci/>
 
+## Why nix-oci
+
+nix-oci owns the full container lifecycle from a single declarative config: **declare, build, test, secure, publish, run**. Each stage is a Nix derivation: reproducible, cacheable, and identical on a laptop and in CI.
+
+- **Local first, shift left.** `nix build` and `nix flake check` run the same image builds, CVE scans, and structure tests on your machine that CI runs later. Problems surface before the push, not after.
+- **One dependency tree to audit.** Pin one nixpkgs revision and every image in the company inherits it. When the next CVE wave hits, you audit and patch one input instead of chasing a different base image and package manager in every Dockerfile.
+- **One build cache for everyone.** Images that share a nixpkgs revision share store paths and registry layers. CI builds each dependency once for the whole organization, and pushes move only the layers that changed.
+- **Flavors without friction.** A minimal production image, a debug image with a shell, a CI variant with test tooling: each is a small module override of the same container, not another Dockerfile to maintain. Variants stop being too expensive to define.
+- **Compliance built in.** OCI standard labels, build metadata, hardening posture, and Kubernetes PSS hints are stamped on every image automatically. Signing (Cosign), SBOMs (Syft), and CVE scanning (Trivy, Grype, Vulnix) are one option away, so the tagging and provenance that company policy demands come from the build, not from a wiki page.
+- **Standard tools, open pipeline.** The output is a plain OCI image, the toolchain is the community standard (Trivy, Grype, Syft, Cosign, Dockle, Container Structure Tests, dgoss, dive), and every library function (`lib.oci.*`) is overridable, so you can extend any stage without forking.
+
 ## What you write vs. what you get
 
 ```mermaid
