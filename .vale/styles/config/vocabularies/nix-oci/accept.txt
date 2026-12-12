@@ -419,3 +419,13 @@ boolean
 overengineering
 Diataxis
 autoLabels
+Buildx
+Dagger
+Justfile
+TypeScript
+mise
+CLIs
+Makefile
+npm
+toolchain
+uncached
