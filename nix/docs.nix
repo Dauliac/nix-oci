@@ -246,7 +246,7 @@ in
             ''
               ${stripFrontmatter}
 
-              mkdir -p $out/src/{security,architecture,how-to,reference,test-reference,examples}
+              mkdir -p $out/src/{security,architecture,comparisons,how-to,reference,test-reference,examples}
 
               # Root pages
               cp ${../README.md} $out/src/index.md
@@ -265,8 +265,9 @@ in
               # --- Thematic explanation pages ---
               cp -r ${../docs/content}/security/. $out/src/security/
               cp -r ${../docs/content}/architecture/. $out/src/architecture/
-              chmod -R u+w $out/src/security $out/src/architecture
-              for f in $(find $out/src/security $out/src/architecture -name '*.md'); do
+              cp -r ${../docs/content}/comparisons/. $out/src/comparisons/
+              chmod -R u+w $out/src/security $out/src/architecture $out/src/comparisons
+              for f in $(find $out/src/security $out/src/architecture $out/src/comparisons -name '*.md'); do
                 strip_toml_frontmatter "$f"
               done
 
@@ -382,6 +383,14 @@ in
               - [OCI Standards Compliance](architecture/oci-standards-compliance.md)
               - [Performance](architecture/performance.md)
               - [Validation-Gated Delivery](architecture/validation-gated-delivery.md)
+
+              ---
+
+              # Comparisons
+
+              - [Overview](comparisons/index.md)
+              - [versus Docker + Justfile + mise](comparisons/vs-docker.md)
+              - [versus Dagger](comparisons/vs-dagger.md)
 
               ---
 
