@@ -132,6 +132,29 @@ than `SIGTERM`. An explicit `stopSignal` SHALL still win.
 - **WHEN** a container sets `init = "systemd"` and `stopSignal = "SIGINT"`
 - **THEN** the image configuration declares `SIGINT`.
 
+### Requirement: A systemd-mode container reaches a fully started state
+
+A container built with `init = "systemd"` SHALL boot to a fully started
+systemd with no failed units, rather than to a partially started or degraded
+state. Units that require privileges an OCI runtime does not grant SHALL be
+disabled by default rather than left to fail.
+
+#### Scenario: System reports itself fully running
+- **WHEN** an `init = "systemd"` container is started with its documented runtime configuration and systemd has settled
+- **THEN** `systemctl is-system-running` reports `running`, and `systemctl list-units --state=failed` lists nothing.
+
+#### Scenario: Boot log is free of permission errors
+- **WHEN** the same container's startup log is inspected
+- **THEN** it contains no `permission denied` mount failures and no `could not create symlink` lines.
+
+#### Scenario: A newly privileged upstream unit is caught, not absorbed
+- **WHEN** a nixpkgs update introduces a unit that requires privileges the runtime does not grant
+- **THEN** the acceptance test fails because the system reports `degraded` rather than passing with a silently broken unit.
+
+#### Scenario: Defaults remain overridable
+- **WHEN** a project re-enables one of the units the systemd profile disables
+- **THEN** its setting wins over the profile's default.
+
 ### Requirement: Deploy backends emit the runtime setup systemd needs
 
 Deploy emitters SHALL produce, for `init = "systemd"` containers, the
@@ -146,6 +169,10 @@ and the generated Quadlet.
 #### Scenario: docker invocation gets the required cgroup and tmpfs setup
 - **WHEN** an `init = "systemd"` container is deployed with the docker backend
 - **THEN** the emitted run invocation declares the cgroup namespace and the writable `/run` and `/tmp` mounts systemd requires.
+
+#### Scenario: No additional capabilities are granted
+- **WHEN** an `init = "systemd"` container is deployed with any backend
+- **THEN** the emitted invocation grants no Linux capabilities beyond the runtime default and does not request a privileged container.
 
 #### Scenario: Quadlet matches the run invocation
 - **WHEN** the same container is emitted as a Quadlet unit
