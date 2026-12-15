@@ -29,7 +29,7 @@
 - [ ] 4.2 Satisfy the no-entrypoint assertion in `nix/modules/_nixos-oci/entrypoint/outputs.nix` when `init == "systemd"`; verify a container with two services, no `mainService`, no `entrypoint` and no `package` builds, and that the same container with `init = "none"` still fails with the existing message
 - [ ] 4.3 Flip the `isRoot` and `hardening.readOnlyRootfs` defaults at `mkDefault` priority when `init == "systemd"` per design D4; verify a container setting only `init = "systemd"` resolves to `isRoot = true` and `readOnlyRootfs = false`
 - [ ] 4.4 Add the two coherence assertions for explicitly conflicting `isRoot = false` and `hardening.readOnlyRootfs = true`, each naming the option and the required value; verify both messages via eval tests, and that neither fires when the options are left at their defaults
-- [ ] 4.5 Add the eval-level test file covering tasks 4.1 to 4.4 under `nix/modules/oci/containers/_tests/init/` following the existing `_tests` conventions; verify the whole file passes and that removing any one guard makes exactly one scenario fail
+- [ ] 4.5 Add the eval-level test file covering tasks 4.1 to 4.4 under `nix/modules/oci/containers/_tests/init/` following the existing `_tests` conventions, and additionally assert the group 2 forwarding that has no other home: that a container setting `nixosConfig.init = "systemd"` is observed as `oci.container.init == "systemd"` inside the NixOS eval, and that the flake-parts and deploy paths resolve it identically; verify the whole file passes and that removing any one guard makes exactly one scenario fail
 
 ## 5. Deploy backend runtime setup
 

@@ -26,6 +26,7 @@ let
     || (config.performance.enable or false)
     || (config.hardening.enable or false)
     || (config.installNix or false)
+    || nixosCfg.init != "none"
     || (config.homeConfig.homeManagerFlake or null) != null;
 
   result = evalContainerLib.evalContainerNixos {
@@ -39,6 +40,7 @@ let
     containerConfig = config;
     nixosModules = nixosCfg.modules;
     mainService = nixosCfg.mainService;
+    inherit (nixosCfg) init;
     homeManagerFlake = config.homeConfig.homeManagerFlake or null;
     homeModules = config.homeConfig.modules or [ ];
   };
@@ -86,6 +88,22 @@ in
       '';
       default = null;
       example = "nginx";
+    };
+
+    init = mkOption {
+      type = types.enum [
+        "none"
+        "systemd"
+      ];
+      description = ''
+        Which init system this container runs as PID 1.
+
+        Mirrors the flake-parts `nixosConfig.init` option so both eval
+        paths agree. See `nix/modules/oci/containers/_options/init.nix`
+        for the canonical declaration.
+      '';
+      default = "none";
+      example = "systemd";
     };
 
     eval = mkOption {

@@ -120,11 +120,14 @@ done
   printf -- '---|%.0s' "${LADDER[@]}"
   echo
   for img in "${IMAGES[@]}"; do
+    # Backticks are literal markdown, so no expansion is wanted here.
+    # shellcheck disable=SC2016
     printf '| `%s` |' "$img"
     for f in "${LADDER[@]}"; do printf ' %s |' "${RESULT["$img|$f"]:-not-run}"; done
     echo
   done
   echo
+  # shellcheck disable=SC2016
   echo 'Per-cell logs are in `logs/`.'
 } >"$OUT"
 
