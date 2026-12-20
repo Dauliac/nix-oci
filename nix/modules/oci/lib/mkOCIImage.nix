@@ -100,8 +100,20 @@ in
               ) (archPerf.hwcaps.levels or [ ])
             );
 
+            # Closure-only layer for the init system's toplevel. `deps` pulls
+            # the closure WITHOUT rewriting anything into the image root, so
+            # activation still owns /etc at runtime. Added unconditionally of
+            # `optimizeLayers`, which defaults to false and would otherwise
+            # leave the non-optimized path with no layers at all.
+            initLayers = lib.optional ((out.initToplevel or null) != null) (
+              perSystemConfig.packages.nix2container.buildLayer {
+                deps = [ out.initToplevel ];
+              }
+            );
+
             layers =
-              (
+              initLayers
+              ++ (
                 if optimized then
                   ociLib.mkImageLayers {
                     nix2container = perSystemConfig.packages.nix2container;
@@ -186,8 +198,8 @@ in
                 }
               else
                 { }
-                // lib.optionalAttrs (hwcapsLayers != [ ]) {
-                  layers = hwcapsLayers;
+                // lib.optionalAttrs (hwcapsLayers != [ ] || initLayers != [ ]) {
+                  layers = initLayers ++ hwcapsLayers;
                 }
             )
           );

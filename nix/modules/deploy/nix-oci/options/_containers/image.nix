@@ -198,8 +198,16 @@ let
     ) (hwcapsCfg.levels or [ ])
   );
 
+  # Closure-only layer for the init system's toplevel. Mirrors the
+  # flake-parts side; `deps` includes the closure without rewriting anything
+  # into the image root, so activation still owns /etc at runtime.
+  initLayers = lib.optional ((out.initToplevel or null) != null) (
+    nix2container.buildLayer { deps = [ out.initToplevel ]; }
+  );
+
   layers =
-    (ociLib.mkImageLayers {
+    initLayers
+    ++ (ociLib.mkImageLayers {
       inherit pkgs nix2container layerStrategy;
       inherit (config) dependencies;
       rootPaths = if useNixosEval then evalCopyToRoot else legacyRootPaths;
@@ -232,6 +240,9 @@ in
           else
             {
               inherit copyToRoot;
+            }
+            // lib.optionalAttrs (initLayers != [ ]) {
+              layers = initLayers;
             }
             // lib.optionalAttrs (hwcapsLayers != [ ]) {
               layers = hwcapsLayers;

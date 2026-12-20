@@ -8,8 +8,18 @@ in
     { ... }:
     {
       oci.perContainer =
-        { ... }:
+        { config, ... }:
         {
+          # systemd as PID 1 needs uid 0 and a writable root filesystem, and
+          # both defaults point the other way. Flip them at mkDefault so the
+          # toggle alone is enough; an explicitly conflicting value still
+          # wins here and is then rejected by forbidden-options.nix, rather
+          # than being silently overridden.
+          config = lib.mkIf (config.nixosConfig.init == "systemd") {
+            isRoot = lib.mkDefault true;
+            hardening.readOnlyRootfs = lib.mkDefault false;
+          };
+
           options.nixosConfig.init = mkOption {
             type = types.enum [
               "none"
