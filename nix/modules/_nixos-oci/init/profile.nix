@@ -50,5 +50,27 @@ in
 
     # systemd-oomd needs host cgroup pressure data it cannot see here.
     systemd.oomd.enable = lib.mkDefault false;
+
+    # The four below only surface under `init = "systemd"`, because that is
+    # the first mode to demand system.build.toplevel, which in turn forces
+    # NixOS's own assertion set. A container eval was never subjected to it
+    # before.
+
+    # NixOS defaults the firewall on. forbidden-options.nix rejects it in
+    # BOTH modes, since it is a host kernel concern either way, so the
+    # profile turns it off rather than letting the assertion fire.
+    networking.firewall.enable = lib.mkDefault false;
+
+    # NixOS refuses to build a system where no account can log in. A
+    # container has no login path at all, which is the point.
+    users.allowNoPasswordLogin = lib.mkDefault true;
+
+    # The runtime bind-mounts these over anything in the image, and NixOS
+    # defines them by default. Disabling the entries stops setup-etc.pl
+    # trying to symlink files it cannot replace, and satisfies nix-oci's
+    # own runtime-overrides guard.
+    environment.etc = lib.genAttrs config.oci.container.runtimeOverriddenEtcNames (_: {
+      enable = lib.mkDefault false;
+    });
   };
 }

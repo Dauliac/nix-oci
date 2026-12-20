@@ -24,8 +24,17 @@ let
     && servicePackage != null
     && containerConfig.package != servicePackage;
   isForkingService = enabled && mainService != null && serviceType == "forking";
+  # With an init system the container's PID 1 IS the entrypoint, so none of
+  # mainService / package / entrypoint is required. Mirrors the same relief
+  # in nix/modules/_nixos-oci/entrypoint/outputs.nix; both gates have to
+  # agree or a systemd container fails one of them.
+  # Gated on the option rather than _output.initToplevel: forcing the
+  # toplevel from a check that the eval itself depends on is an infinite
+  # recursion. See nix/modules/_nixos-oci/entrypoint/outputs.nix.
+  hasInit = (containerConfig.nixosConfig.init or "none") == "systemd";
   emptyEntrypoint =
     enabled
+    && !hasInit
     && mainService == null
     && containerConfig.package == null
     && (containerConfig.entrypoint or [ ]) == [ ];

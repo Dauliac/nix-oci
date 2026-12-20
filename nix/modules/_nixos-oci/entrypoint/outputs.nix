@@ -47,8 +47,13 @@ let
 
   # When an init system runs as PID 1 it is itself the entrypoint, so the
   # service-derived wrapper is not consulted at all.
-  initToplevel = cfg._output.initToplevel or null;
-  hasInit = initToplevel != null;
+  #
+  # Gated on the plain `init` option, NEVER on _output.initToplevel.
+  # That option is `system.build.toplevel`, which transitively contains the
+  # whole evaluated system, so reading it from inside the eval closes an
+  # infinite recursion. The actual `${toplevel}/init` entrypoint is therefore
+  # computed by the image builders, which sit outside the eval.
+  hasInit = cfg.init == "systemd";
 
   effectiveSystemdName =
     if cfg.resolvedSystemdServiceName != null then cfg.resolvedSystemdServiceName else cfg.mainService;
@@ -143,8 +148,10 @@ in
         let
           sd = cfg._output.serviceData;
         in
+        # Left empty under an init system: the builders substitute
+        # ${toplevel}/init, which cannot be referenced from here.
         if hasInit then
-          [ "${initToplevel}/init" ]
+          [ ]
         else if sd != null && sd.execStart != null then
           [ "${config.oci.lib.mkEntrypointScript sd}" ]
         else

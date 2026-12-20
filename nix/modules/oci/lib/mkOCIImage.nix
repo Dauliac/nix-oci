@@ -132,7 +132,17 @@ in
 
             # OCI image config -- uniform for all container types
             ociConfig = {
-              entrypoint = if out.entrypoint != [ ] then out.entrypoint else oci.entrypoint;
+              # Under an init system the entrypoint is the evaluated system's
+              # own init. It is substituted HERE, outside the NixOS eval,
+              # because `system.build.toplevel` cannot be referenced from
+              # inside the eval without infinite recursion.
+              entrypoint =
+                if (out.initToplevel or null) != null then
+                  [ "${out.initToplevel}/init" ]
+                else if out.entrypoint != [ ] then
+                  out.entrypoint
+                else
+                  oci.entrypoint;
               User = oci.user;
               Env = out.envVars;
             }

@@ -94,8 +94,13 @@ let
       #      NO Entrypoint field in their OCI image, and crun fails to
       #      start them with `cannot find `` in $PATH`.
       {
+        # Same as the flake-parts side: the init entrypoint is substituted
+        # outside the NixOS eval, because referencing
+        # `system.build.toplevel` from within it is infinite recursion.
         entrypoint =
-          if out.entrypoint != [ ] then
+          if (out.initToplevel or null) != null then
+            [ "${out.initToplevel}/init" ]
+          else if out.entrypoint != [ ] then
             out.entrypoint
           else if config.entrypoint != [ ] then
             config.entrypoint

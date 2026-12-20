@@ -35,7 +35,11 @@ let
         etc = config.environment.etc;
       in
       map (name: {
-        assertion = !(etc ? ${name});
+        # Presence alone is not the problem: NixOS itself defines these
+        # entries, and demanding system.build.toplevel (which `init =
+        # "systemd"` does) makes that visible. What matters is whether the
+        # entry would actually be written, so test `enable`.
+        assertion = !(etc ? ${name} && (etc.${name}.enable or true));
         message = ''
           nix-oci: /etc/${name} is always bind-mounted by the container runtime
           at startup. Writing it into the image via `environment.etc."${name}"`
