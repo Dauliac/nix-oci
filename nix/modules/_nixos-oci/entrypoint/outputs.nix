@@ -41,7 +41,19 @@ let
     "SIGWINCH"
     "SIGXCPU"
     "SIGXFSZ"
+    # systemd as PID 1 interprets SIGRTMIN+3 as "shut down cleanly".
+    "SIGRTMIN+3"
   ];
+
+  # When an init system runs as PID 1 it is itself the entrypoint, so the
+  # service-derived wrapper is not consulted at all.
+  #
+  # Gated on the plain `init` option, NEVER on _output.initToplevel.
+  # That option is `system.build.toplevel`, which transitively contains the
+  # whole evaluated system, so reading it from inside the eval closes an
+  # infinite recursion. The actual `${toplevel}/init` entrypoint is therefore
+  # computed by the image builders, which sit outside the eval.
+  hasInit = cfg.init == "systemd";
 
   effectiveSystemdName =
     if cfg.resolvedSystemdServiceName != null then cfg.resolvedSystemdServiceName else cfg.mainService;
@@ -50,7 +62,8 @@ in
   config.assertions = [
     {
       assertion =
-        !(cfg.mainService == null && cfg.entrypoint == [ ] && config.oci.container.package == null);
+        hasInit
+        || !(cfg.mainService == null && cfg.entrypoint == [ ] && config.oci.container.package == null);
       message = ''
         nix-oci: container has no entrypoint. None of the following are set:
           - `mainService` (auto-derives entrypoint from a NixOS service)
@@ -135,7 +148,11 @@ in
         let
           sd = cfg._output.serviceData;
         in
-        if sd != null && sd.execStart != null then
+        # Left empty under an init system: the builders substitute
+        # ${toplevel}/init, which cannot be referenced from here.
+        if hasInit then
+          [ ]
+        else if sd != null && sd.execStart != null then
           [ "${config.oci.lib.mkEntrypointScript sd}" ]
         else
           cfg.entrypoint;
@@ -151,7 +168,12 @@ in
           sd = cfg._output.serviceData;
           fromSystemd = if sd != null then sd.killSignal else null;
         in
-        if cfg.stopSignal != null then cfg.stopSignal else fromSystemd;
+        if cfg.stopSignal != null then
+          cfg.stopSignal
+        else if hasInit then
+          "SIGRTMIN+3"
+        else
+          fromSystemd;
     };
 
     workingDir = lib.mkOption {

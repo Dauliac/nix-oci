@@ -100,8 +100,20 @@ in
               ) (archPerf.hwcaps.levels or [ ])
             );
 
+            # Closure-only layer for the init system's toplevel. `deps` pulls
+            # the closure WITHOUT rewriting anything into the image root, so
+            # activation still owns /etc at runtime. Added unconditionally of
+            # `optimizeLayers`, which defaults to false and would otherwise
+            # leave the non-optimized path with no layers at all.
+            initLayers = lib.optional ((out.initToplevel or null) != null) (
+              perSystemConfig.packages.nix2container.buildLayer {
+                deps = [ out.initToplevel ];
+              }
+            );
+
             layers =
-              (
+              initLayers
+              ++ (
                 if optimized then
                   ociLib.mkImageLayers {
                     nix2container = perSystemConfig.packages.nix2container;
@@ -120,7 +132,17 @@ in
 
             # OCI image config -- uniform for all container types
             ociConfig = {
-              entrypoint = if out.entrypoint != [ ] then out.entrypoint else oci.entrypoint;
+              # Under an init system the entrypoint is the evaluated system's
+              # own init. It is substituted HERE, outside the NixOS eval,
+              # because `system.build.toplevel` cannot be referenced from
+              # inside the eval without infinite recursion.
+              entrypoint =
+                if (out.initToplevel or null) != null then
+                  [ "${out.initToplevel}/init" ]
+                else if out.entrypoint != [ ] then
+                  out.entrypoint
+                else
+                  oci.entrypoint;
               User = oci.user;
               Env = out.envVars;
             }
@@ -186,8 +208,8 @@ in
                 }
               else
                 { }
-                // lib.optionalAttrs (hwcapsLayers != [ ]) {
-                  layers = hwcapsLayers;
+                // lib.optionalAttrs (hwcapsLayers != [ ] || initLayers != [ ]) {
+                  layers = initLayers ++ hwcapsLayers;
                 }
             )
           );

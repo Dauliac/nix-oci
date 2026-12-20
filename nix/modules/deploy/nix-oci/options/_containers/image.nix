@@ -94,8 +94,13 @@ let
       #      NO Entrypoint field in their OCI image, and crun fails to
       #      start them with `cannot find `` in $PATH`.
       {
+        # Same as the flake-parts side: the init entrypoint is substituted
+        # outside the NixOS eval, because referencing
+        # `system.build.toplevel` from within it is infinite recursion.
         entrypoint =
-          if out.entrypoint != [ ] then
+          if (out.initToplevel or null) != null then
+            [ "${out.initToplevel}/init" ]
+          else if out.entrypoint != [ ] then
             out.entrypoint
           else if config.entrypoint != [ ] then
             config.entrypoint
@@ -198,8 +203,16 @@ let
     ) (hwcapsCfg.levels or [ ])
   );
 
+  # Closure-only layer for the init system's toplevel. Mirrors the
+  # flake-parts side; `deps` includes the closure without rewriting anything
+  # into the image root, so activation still owns /etc at runtime.
+  initLayers = lib.optional ((out.initToplevel or null) != null) (
+    nix2container.buildLayer { deps = [ out.initToplevel ]; }
+  );
+
   layers =
-    (ociLib.mkImageLayers {
+    initLayers
+    ++ (ociLib.mkImageLayers {
       inherit pkgs nix2container layerStrategy;
       inherit (config) dependencies;
       rootPaths = if useNixosEval then evalCopyToRoot else legacyRootPaths;
@@ -232,6 +245,9 @@ in
           else
             {
               inherit copyToRoot;
+            }
+            // lib.optionalAttrs (initLayers != [ ]) {
+              layers = initLayers;
             }
             // lib.optionalAttrs (hwcapsLayers != [ ]) {
               layers = hwcapsLayers;

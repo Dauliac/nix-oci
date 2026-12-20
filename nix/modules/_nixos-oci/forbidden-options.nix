@@ -1,17 +1,24 @@
 # Forbidden NixOS options: guard against init-dependent features.
 #
-# nix-oci containers have NO init system (no systemd PID 1, no activation
-# scripts, no tmpfiles, no firewall). NixOS options that depend on these
-# mechanisms silently do nothing when baked into a container image, leading
-# to confusion when expected behavior doesn't appear at runtime.
+# With the default `init = "none"`, a nix-oci container has NO init system
+# (no systemd PID 1, no activation scripts, no tmpfiles). NixOS options that
+# depend on those mechanisms silently do nothing when baked into an image,
+# leading to confusion when expected behavior doesn't appear at runtime.
+# This module asserts at eval time that none of those footguns are set.
 #
-# This module asserts at eval time that none of these footgun options are set.
+# With `init = "systemd"` the mechanisms actually run, so those assertions
+# are lifted. The firewall and AppArmor ones are NOT: they are host kernel
+# concerns in either mode, and no init system inside the container changes
+# that.
 {
   config,
   lib,
   ...
 }:
 let
+  # Only the init-dependent guards are conditional. See the header.
+  initIsNone = config.oci.container.init == "none";
+
   # system.activationScripts: runs at NixOS boot via switch-to-configuration.
   # Containers never run activation, so these scripts are dead code.
   hasActivationScripts =
@@ -72,7 +79,7 @@ in
 {
   config.assertions = [
     {
-      assertion = !hasActivationScripts;
+      assertion = !(initIsNone && hasActivationScripts);
       message = ''
         nix-oci: `system.activationScripts` is set but containers have no init system.
         Activation scripts run during NixOS boot (switch-to-configuration) which
@@ -82,7 +89,7 @@ in
       '';
     }
     {
-      assertion = !hasTmpfilesRules;
+      assertion = !(initIsNone && hasTmpfilesRules);
       message = ''
         nix-oci: `systemd.tmpfiles.rules` is set but containers have no systemd.
         systemd-tmpfiles never runs inside a nix-oci container, so these rules
@@ -92,7 +99,7 @@ in
       '';
     }
     {
-      assertion = !hasTmpfilesSettings;
+      assertion = !(initIsNone && hasTmpfilesSettings);
       message = ''
         nix-oci: `systemd.tmpfiles.settings` is set but containers have no systemd.
         systemd-tmpfiles never runs inside a nix-oci container, so these settings
@@ -109,6 +116,26 @@ in
         runtime (--publish, --network, Kubernetes NetworkPolicy).
         Fix: remove `networking.firewall.enable` and configure port exposure via
         the `ports` option in your container config.
+      '';
+    }
+    {
+      assertion = config.oci.container.init != "systemd" || config.oci.container.isRoot;
+      message = ''
+        nix-oci: `init = "systemd"` requires `isRoot = true`, but `isRoot` is
+        explicitly false. systemd as PID 1 needs uid 0 to perform activation
+        and to manage its own cgroup.
+        Fix: remove the explicit `isRoot = false`, or use `init = "none"`.
+      '';
+    }
+    {
+      assertion =
+        config.oci.container.init != "systemd" || !config.oci.container.hardening.readOnlyRootfs;
+      message = ''
+        nix-oci: `init = "systemd"` requires `hardening.readOnlyRootfs = false`,
+        but it is explicitly true. NixOS activation writes /etc, /var and /run
+        on every start, so the root filesystem cannot be read-only.
+        Fix: remove the explicit `hardening.readOnlyRootfs = true`, or use
+        `init = "none"` which keeps the read-only default.
       '';
     }
     {
