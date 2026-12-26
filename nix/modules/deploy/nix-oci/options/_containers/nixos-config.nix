@@ -26,6 +26,7 @@ let
     || (config.performance.enable or false)
     || (config.hardening.enable or false)
     || (config.installNix or false)
+    || nixosCfg.init != "none"
     || (config.homeConfig.homeManagerFlake or null) != null;
 
   result = evalContainerLib.evalContainerNixos {
@@ -39,6 +40,7 @@ let
     containerConfig = config;
     nixosModules = nixosCfg.modules;
     mainService = nixosCfg.mainService;
+    inherit (nixosCfg) init;
     homeManagerFlake = config.homeConfig.homeManagerFlake or null;
     homeModules = config.homeConfig.modules or [ ];
   };
@@ -54,9 +56,12 @@ in
         the resulting config files, packages, users/groups, and entrypoint
         are extracted into the container image.
 
-        Only one service should be enabled per container (no init system).
-        Use `nixosConfig.mainService` to designate which service this
-        container runs.
+        With the default `init = "none"` there is no init system, so only
+        one service should be enabled per container, and
+        `nixosConfig.mainService` designates which one it runs. With
+        `init = "systemd"` several coordinated units are supported and
+        `mainService` is rejected: systemd runs the units and
+        none of them is "the" entrypoint.
       '';
       default = [ ];
       example = lib.literalExpression ''
@@ -88,6 +93,23 @@ in
       example = "nginx";
     };
 
+    init = mkOption {
+      type = types.enum [
+        "none"
+        "systemd"
+      ];
+      description = ''
+        Which init system this container runs as PID 1.
+
+        Mirrors the flake-parts `nixosConfig.init` option so both eval
+        paths agree. Forwarded into the NixOS evaluation as
+        `oci.container.init`, declared in
+        `nix/modules/_nixos-oci/init/options.nix`.
+      '';
+      default = "none";
+      example = "systemd";
+    };
+
     eval = mkOption {
       type = types.nullOr types.unspecified;
       internal = true;
@@ -97,8 +119,23 @@ in
     };
   };
 
-  config = lib.mkIf enabled {
-    # Auto-derive user from eval (service package → package → containerName).
-    user = lib.mkDefault result.containerUser;
-  };
+  config = lib.mkMerge [
+    (lib.mkIf enabled {
+      # Auto-derive user from eval (service package → package → containerName).
+      user = lib.mkDefault result.containerUser;
+    })
+    # systemd as PID 1 needs a writable root filesystem. The flake-parts
+    # path flips this in nixosConfig/init.nix; without the same flip here a
+    # deploy container setting only `nixosConfig.init = "systemd"` trips the
+    # readOnlyRootfs coherence assertion in forbidden-options.nix. The spec's
+    # "the toggle alone is enough" has to hold on BOTH eval paths or it is
+    # not a contract.
+    #
+    # isRoot is deliberately NOT set here: _defaults.nix already defaults
+    # every deploy container to isRoot = true, so repeating it would be dead
+    # code at the same priority.
+    (lib.mkIf (nixosCfg.init == "systemd") {
+      hardening.readOnlyRootfs = lib.mkDefault false;
+    })
+  ];
 }

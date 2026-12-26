@@ -111,6 +111,9 @@ in
       ociNixOSModules,
       nixosModules ? [ ],
       mainService ? null,
+      # Which init system runs as PID 1. Plain user input, so it is
+      # cycle-safe to read from containerConfig in either caller.
+      init ? "none",
       nixLibNixosModule ? null,
       homeManagerFlake ? null,
       homeModules ? [ ],
@@ -282,7 +285,7 @@ in
                     ;
                   user = nixosEvalUser;
                   isRoot = containerIsRoot;
-                  inherit mainService fromImageEnabled;
+                  inherit mainService fromImageEnabled init;
                   installNix = containerConfig.installNix or false;
 
                   # Runtime (mkIf guards for nullable/empty fields)

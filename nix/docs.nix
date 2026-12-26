@@ -367,6 +367,7 @@ in
 
               - [Container Modules API](how-to/container-modules-api.md)
               - [NixOS Containers](how-to/nixos-containers.md)
+              - [Run systemd Inside a Container](how-to/systemd-containers.md)
               - [Share Containers Across Modules](how-to/share-containers-across-modules.md)
               - [Deploy Modules](how-to/deploy-modules.md)
 

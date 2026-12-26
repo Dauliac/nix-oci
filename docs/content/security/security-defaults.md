@@ -72,7 +72,8 @@ existing image via `fromImage`, but the default is an empty base (from scratch):
 | `/tmp`, `/var/tmp` | Empty temp directories (FHS compliance) |
 
 Nothing else. No package manager, no shell (unless explicitly added as a
-dependency), no cron, no init system. This is the Nix equivalent of
+dependency), no cron, and no init system unless `nixosConfig.init` opts
+into one. This is the Nix equivalent of
 Google's [distroless](https://github.com/GoogleContainerTools/distroless)
 images, but generated automatically from the dependency closure rather
 than hand-curated.

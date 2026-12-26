@@ -33,6 +33,8 @@ let
     # installNix stays in _nixos-oci/nix-support/options.nix (NixOS-only)
 
     # Runtime behavior
+    # init is NOT here: it is declared NixOS-only in _nixos-oci/init/options.nix
+    # so it cannot surface as a dead, settable option on the container itself.
     (optionsDir + "/entrypoint.nix")
     (optionsDir + "/stop-signal.nix")
     (optionsDir + "/working-dir.nix")

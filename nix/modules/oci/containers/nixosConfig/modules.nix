@@ -19,9 +19,12 @@ in
               the resulting config files, packages, users/groups, and entrypoint
               are extracted into the container image.
 
-              Only one service should be enabled per container (no init system).
-              Use `nixosConfig.mainService` to designate which service this
-              container runs.
+              With the default `init = "none"` there is no init system, so
+              only one service should be enabled per container, and
+              `nixosConfig.mainService` designates which one it runs. With
+              `init = "systemd"` several coordinated units are supported and
+              `mainService` is rejected: systemd runs the units and
+              none of them is "the" entrypoint.
             '';
             default = [ ];
             example = lib.literalExpression ''

@@ -216,6 +216,7 @@ stdout
 UIDs
 disableDns
 tmpfs
+tmpfiles
 redis
 fromImage
 MIT
