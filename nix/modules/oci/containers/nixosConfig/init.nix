@@ -34,13 +34,14 @@ in
 
               `"systemd"` runs the evaluated NixOS system's own init as PID 1,
               so activation scripts, tmpfiles rules and multi-unit services
-              work, and `mainService` becomes optional. The image is much
+              work, and `mainService` is rejected because no single unit is
+              "the" entrypoint. The image is much
               larger, runs as uid 0 with a writable root filesystem, and needs
               a writable cgroup hierarchy at runtime.
 
-              Declared here for the user-facing surface; the canonical option
-              lives in `_options/init.nix` and is forwarded into the NixOS
-              evaluation as `oci.container.init`.
+              This is the canonical user-facing spelling. It is forwarded
+              into the NixOS evaluation as `oci.container.init`, declared in
+              `nix/modules/_nixos-oci/init/options.nix`.
             '';
             default = "none";
             example = "systemd";

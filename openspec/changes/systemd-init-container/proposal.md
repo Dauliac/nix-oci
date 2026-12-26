@@ -21,24 +21,26 @@ making it PID 1.
 ## What Changes
 
 - New Tier 1 option `init`, an enum `"none"` (default, today's behavior) or
-  `"systemd"`, declared in `nix/modules/oci/containers/_options/init.nix`,
+  `"systemd"`, declared NixOS-only in `nix/modules/_nixos-oci/init/options.nix`,
   surfaced to users as `nixosConfig.init` via a new
-  `nix/modules/oci/containers/nixosConfig/init.nix`, mounted into the NixOS eval
-  by adding one line to `nix/modules/_nixos-oci/container-options-namespace.nix`,
-  and threaded through `nix/lib/eval-container.nix` plus the deploy-side mirror
+  `nix/modules/oci/containers/nixosConfig/init.nix`, and threaded through `nix/lib/eval-container.nix` plus the deploy-side mirror
   `nix/modules/deploy/nix-oci/options/_containers/nixos-config.nix`.
 - New NixOS-side module directory `nix/modules/_nixos-oci/init/` that, when
-  `init == "systemd"`, sets `oci.container._output.entrypoint` to
-  `[ "${config.system.build.toplevel}/init" ]`, adds the toplevel closure to the
-  image contents, sets `stopSignal` to `SIGRTMIN+3`, and relaxes
-  `environment.defaultPackages`.
+  `init == "systemd"`, exposes the system closure as
+  `oci.container._output.initToplevel`, sets `stopSignal` to `SIGRTMIN+3`, and
+  relaxes `environment.defaultPackages`. The entrypoint itself is substituted
+  by the image builders, OUTSIDE the NixOS eval: `system.build.toplevel`
+  transitively contains the whole evaluated system, so referencing it from
+  inside the eval is infinite recursion. See design.md D5.
 - `forbidden-options.nix` assertions for `system.activationScripts`,
   `systemd.tmpfiles.rules` and `systemd.tmpfiles.settings` become conditional on
   `init == "none"`. The `networking.firewall` and `security.apparmor` assertions
   stay unconditional in both modes because they are host kernel concerns.
-- `mainService` becomes optional when `init == "systemd"`: the no-entrypoint
-  assertion in `nix/modules/_nixos-oci/entrypoint/outputs.nix` is satisfied by
-  the init entrypoint.
+- `mainService` is REJECTED when `init == "systemd"`, not merely optional.
+  The no-entrypoint assertion is satisfied by the init entrypoint, and two new
+  assertions reject `mainService` and an explicit `entrypoint` in that mode,
+  because a service adapter would otherwise apply a single-process stop signal
+  that systemd does not read as a shutdown request.
 - `init = "systemd"` flips the defaults of `isRoot` and
   `hardening.readOnlyRootfs` to the values systemd as PID 1 requires (both
   currently point the other way: `readOnlyRootfs` defaults to `true`, `isRoot`
@@ -48,12 +50,13 @@ making it PID 1.
   `--systemd=always`, docker `--cgroupns=host` plus the `/run` and `/tmp` tmpfs
   mounts, emitted from `nix/modules/deploy/nix-oci/options/_containers/security.nix`
   and the Quadlet path.
-- Service adapters keep working unchanged in `"none"` mode and are bypassed in
-  `"systemd"` mode, where the unit runs as itself.
+- Service adapters keep working unchanged in `"none"` mode and cannot fire at
+  all in `"systemd"` mode, because `mainService` is rejected there.
 - BDD test `nix/modules/oci/containers/_tests/init/systemd.test.nix` with a
   matching example under `examples/flake/nixos-containers/`, exercising a
   container whose service needs tmpfiles and a second unit.
-- Docs: `docs/content/reference/container-init.md`, plus the honest size and
+- Docs: a how-to guide (landed as `docs/content/how-to/systemd-containers.md`),
+  plus the honest size and
   privilege tradeoff, and a pointer from the comparison pages that currently
   claim "no init system" without qualification.
 

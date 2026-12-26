@@ -136,8 +136,16 @@ absence of configuration.
 
 ### D3. Declare the option the way `mainService` is declared
 
-`_options/init.nix` for the Tier 1 declaration, one line added to
-`container-options-namespace.nix`, `nixosConfig/init.nix` for the user-facing
+REVISED during implementation. The original plan said `_options/init.nix`
+for a Tier 1 declaration plus one line in `container-options-namespace.nix`.
+That was wrong and was reverted: files in `_options/` are imported wholesale
+into the user-facing container submodule, so it surfaced a second, settable
+`oci.containers.<name>.init` that nothing read. Setting it was silently
+ignored while the user believed they had asked for systemd, which is the
+exact failure this change exists to remove. The option is now declared
+NixOS-only in `nix/modules/_nixos-oci/init/options.nix`, following the
+`installNix` precedent, leaving `nixosConfig.init` as the single user-facing
+spelling. What remains correct from the original plan: `nixosConfig/init.nix` for the user-facing
 surface, a new argument on `evalContainerNixos` forwarded into
 `oci.container.init`, and the same wiring in the deploy mirror
 `options/_containers/nixos-config.nix`.
@@ -164,12 +172,32 @@ carries three lines instead of one. Rejected as hostile for the common case.
 
 ### D5. The init branch lives inside the existing `_output` defaults
 
-`_output.entrypoint` gains a first branch for `init == "systemd"` ahead of the
-service-derived and explicit-entrypoint branches; `_output.stopSignal` gains a
+REVISED during implementation, and this is the most important constraint in
+the change. `_output.entrypoint` must NOT reference
+`${config.system.build.toplevel}/init`. `_output` lives inside the NixOS
+eval, and `system.build.toplevel` transitively contains the whole evaluated
+system, so any in-eval reader of it closes an **infinite recursion**. This
+was not theoretical: it reached CI and broke every systemd container.
+
+The rule that replaced it: in-eval code gates on the plain `init` option and
+never on `_output.initToplevel`; only the two image builders, which sit
+outside the eval, may dereference the toplevel, and they substitute the
+entrypoint there. `_output.entrypoint` returns `[ ]` under systemd.
+
+With that correction, `_output.entrypoint` gains a first branch for
+`init == "systemd"` ahead of the service-derived and explicit-entrypoint
+branches; `_output.stopSignal` gains a
 `SIGRTMIN+3` default for the same condition. The no-entrypoint assertion in
 `entrypoint/outputs.nix` gains `init == "systemd"` as a satisfying condition.
-Service adapters are untouched: in systemd mode their `mainService` derivation
-is simply not consulted for the entrypoint.
+Service adapters are untouched, and in systemd mode they cannot fire at all,
+because `mainService` is rejected there. That rejection is not cosmetic.
+Adapters key off `mainService` alone with no init gate, and set
+`oci.container.stopSignal = mkDefault "SIGTERM"`. `_output.stopSignal`
+consults `cfg.stopSignal` BEFORE the systemd branch, so permitting the
+combination ships an image whose stop signal systemd does not read as a
+shutdown request, and the container hangs until the runtime's kill timeout.
+Rejecting the pair removes the bug at its source rather than ordering
+priorities between an adapter default and a mode default.
 
 ### D6. Ship the toplevel as a closure-only layer
 

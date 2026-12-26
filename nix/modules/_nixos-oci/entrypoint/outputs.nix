@@ -87,6 +87,41 @@ in
       '';
     }
     {
+      # mainService is a single-process concept: it designates THE program a
+      # container runs. Under an init system there is no such program, and
+      # leaving the two combinable is not merely confusing, it is wrong.
+      # Service adapters fire on mainService alone, with no init gate, and
+      # set `oci.container.stopSignal = mkDefault "SIGTERM"`. That lands in
+      # cfg.stopSignal, which _output.stopSignal consults BEFORE the systemd
+      # branch, so the image ships SIGTERM. systemd as PID 1 does not shut
+      # down on SIGTERM, so such a container hangs until the runtime's kill
+      # timeout. Rejecting the combination removes the bug at its source,
+      # rather than trying to order priorities between an adapter default
+      # and a mode default.
+      assertion = !(hasInit && cfg.mainService != null);
+      message = ''
+        nix-oci: `init = "systemd"` and `mainService = "${toString cfg.mainService}"`
+        cannot be combined. With an init system, systemd runs the units and no
+        single service is "the" entrypoint, so mainService has nothing to
+        designate. Worse, its service adapter would still apply a
+        single-process stop signal, which systemd does not treat as a
+        shutdown request.
+        Fix: drop `mainService` and let the units run, or use `init = "none"`.
+      '';
+    }
+    {
+      # Same class as the existing mainService-plus-entrypoint assertion:
+      # refuse a setting that would be silently ignored. The image builders
+      # substitute ${toplevel}/init, so an explicit entrypoint never runs.
+      assertion = !(hasInit && cfg.entrypoint != [ ]);
+      message = ''
+        nix-oci: `init = "systemd"` and an explicit `entrypoint` cannot be
+        combined. The image entrypoint is the evaluated system's own init, so
+        the explicit entrypoint would be silently ignored.
+        Fix: remove `entrypoint`, or use `init = "none"`.
+      '';
+    }
+    {
       assertion =
         let
           effectiveStop = cfg._output.stopSignal;

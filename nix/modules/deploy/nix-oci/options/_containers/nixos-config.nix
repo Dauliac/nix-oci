@@ -60,7 +60,8 @@ in
         one service should be enabled per container, and
         `nixosConfig.mainService` designates which one it runs. With
         `init = "systemd"` several coordinated units are supported and
-        `mainService` becomes optional.
+        `mainService` is rejected: systemd runs the units and
+        none of them is "the" entrypoint.
       '';
       default = [ ];
       example = lib.literalExpression ''
@@ -101,8 +102,9 @@ in
         Which init system this container runs as PID 1.
 
         Mirrors the flake-parts `nixosConfig.init` option so both eval
-        paths agree. See `nix/modules/oci/containers/_options/init.nix`
-        for the canonical declaration.
+        paths agree. Forwarded into the NixOS evaluation as
+        `oci.container.init`, declared in
+        `nix/modules/_nixos-oci/init/options.nix`.
       '';
       default = "none";
       example = "systemd";
@@ -117,8 +119,23 @@ in
     };
   };
 
-  config = lib.mkIf enabled {
-    # Auto-derive user from eval (service package → package → containerName).
-    user = lib.mkDefault result.containerUser;
-  };
+  config = lib.mkMerge [
+    (lib.mkIf enabled {
+      # Auto-derive user from eval (service package → package → containerName).
+      user = lib.mkDefault result.containerUser;
+    })
+    # systemd as PID 1 needs a writable root filesystem. The flake-parts
+    # path flips this in nixosConfig/init.nix; without the same flip here a
+    # deploy container setting only `nixosConfig.init = "systemd"` trips the
+    # readOnlyRootfs coherence assertion in forbidden-options.nix. The spec's
+    # "the toggle alone is enough" has to hold on BOTH eval paths or it is
+    # not a contract.
+    #
+    # isRoot is deliberately NOT set here: _defaults.nix already defaults
+    # every deploy container to isRoot = true, so repeating it would be dead
+    # code at the same priority.
+    (lib.mkIf (nixosCfg.init == "systemd") {
+      hardening.readOnlyRootfs = lib.mkDefault false;
+    })
+  ];
 }

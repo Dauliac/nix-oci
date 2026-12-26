@@ -75,16 +75,30 @@ SHALL remain rejected regardless of init mode, specifically
 - **WHEN** a container sets `init = "systemd"` and `security.apparmor.enable = true`
 - **THEN** evaluation fails with the existing AppArmor forbidden-option message.
 
-### Requirement: mainService is optional under systemd init
+### Requirement: mainService and entrypoint are rejected under systemd init
 
 With `init = "systemd"`, a container SHALL build without `mainService`,
 `entrypoint` or `package` being set, because the init entrypoint is itself a
-runnable entrypoint. With `init = "none"` at least one of those SHALL still be
-required.
+runnable entrypoint. `mainService` and an explicit `entrypoint` SHALL be
+rejected in that mode rather than silently ignored, because each designates a
+single main program that an init system does not have. With `init = "none"` at
+least one of those SHALL still be required.
 
 #### Scenario: Multi-unit container with no designated main service
 - **WHEN** a container sets `init = "systemd"` and enables two services in `nixosConfig.modules` without setting `mainService`
 - **THEN** the build succeeds and both services run in the started container.
+
+#### Scenario: mainService is rejected, not silently degraded
+- **WHEN** a container sets both `init = "systemd"` and `mainService`
+- **THEN** evaluation fails with a message naming both options, rather than building an image whose stop signal came from the service adapter.
+
+#### Scenario: Explicit entrypoint is rejected, not silently ignored
+- **WHEN** a container sets both `init = "systemd"` and `entrypoint`
+- **THEN** evaluation fails, rather than building an image where the explicit entrypoint is replaced by the system's init.
+
+#### Scenario: A package may still be shipped without being run
+- **WHEN** a container sets `init = "systemd"` and `package`
+- **THEN** the build succeeds and the package is present in the image, since shipping a program without designating it as PID 1 is legitimate.
 
 #### Scenario: Requirement is unchanged without an init system
 - **WHEN** a container leaves `init` at `"none"` and sets none of `mainService`, `entrypoint` or `package`

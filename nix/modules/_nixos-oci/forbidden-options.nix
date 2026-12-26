@@ -81,31 +81,37 @@ in
     {
       assertion = !(initIsNone && hasActivationScripts);
       message = ''
-        nix-oci: `system.activationScripts` is set but containers have no init system.
+        nix-oci: `system.activationScripts` is set but this container runs no init
+        system (`init = "none"`).
         Activation scripts run during NixOS boot (switch-to-configuration) which
         never happens inside a container image.
-        Fix: use Nix derivations to place files (e.g. `pkgs.writeTextDir`), or add
-        them to `dependencies` in your container config.
+        Fix: use Nix derivations to place files (e.g. `pkgs.writeTextDir`), add
+        them to `dependencies`, or set `nixosConfig.init = "systemd"` so
+        activation actually runs.
       '';
     }
     {
       assertion = !(initIsNone && hasTmpfilesRules);
       message = ''
-        nix-oci: `systemd.tmpfiles.rules` is set but containers have no systemd.
+        nix-oci: `systemd.tmpfiles.rules` is set but this container runs no systemd
+        (`init = "none"`).
         systemd-tmpfiles never runs inside a nix-oci container, so these rules
         will be silently ignored.
-        Fix: create the files/directories via Nix derivations and add them to
-        `dependencies`, or create them in the container entrypoint script.
+        Fix: create them via Nix derivations and add them to `dependencies`,
+        create them in the entrypoint script, or set
+        `nixosConfig.init = "systemd"` so systemd-tmpfiles actually runs.
       '';
     }
     {
       assertion = !(initIsNone && hasTmpfilesSettings);
       message = ''
-        nix-oci: `systemd.tmpfiles.settings` is set but containers have no systemd.
+        nix-oci: `systemd.tmpfiles.settings` is set but this container runs no
+        systemd (`init = "none"`).
         systemd-tmpfiles never runs inside a nix-oci container, so these settings
         will be silently ignored.
-        Fix: create the files/directories via Nix derivations and add them to
-        `dependencies`, or create them in the container entrypoint script.
+        Fix: create them via Nix derivations and add them to `dependencies`,
+        create them in the entrypoint script, or set
+        `nixosConfig.init = "systemd"` so systemd-tmpfiles actually runs.
       '';
     }
     {

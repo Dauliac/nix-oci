@@ -66,10 +66,13 @@ oci.containers.my-stack = {
 };
 ```
 
+See [`oci.containers.<name>.nixosConfig`](../reference/flake-parts-options.md)
+for the full option reference.
+
 Two things worth noticing:
 
 - There is **no `mainService`**. With an init system the container has no
-  single main program, so `mainService` becomes optional. With
+  single main program, so `mainService` is rejected in this mode. With
   `init = "none"` you still need one of `mainService`, `entrypoint` or
   `package`.
 - There is no `isRoot` or `hardening.readOnlyRootfs`. The toggle flips both
@@ -88,6 +91,9 @@ docker run -d \
   --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
   my-stack:latest
 ```
+
+See [`oci.containers.<name>.hardening`](../reference/flake-parts-options.md)
+for the options the runtime flags are derived from.
 
 Do **not** add `--cap-add SYS_ADMIN`. It looks like the fix when a unit
 complains about a missing capability, but it makes systemd itself exit 255.
